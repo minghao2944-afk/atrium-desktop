@@ -2,7 +2,7 @@
 // through Windows. What it does show is the track in its main window's title, scrolling when long:
 // "酷我音乐 <title> -<artist>-", rotated by however far the marquee has scrolled (the prefix may be
 // split across the ends). The sound comes from a separate KwService process, whose WASAPI peak tells
-// playing from paused. This header is the pure title parsing; kuwo_music.cpp does the Win32 probing.
+// playing from paused. This header holds the pure title parsing; kuwo_music.cpp does the Win32 probing.
 #pragma once
 
 #include <string>
