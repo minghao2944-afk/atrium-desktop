@@ -1,3 +1,4 @@
+#include "shell/kuwo_music.h"
 #include "shell/media_players.h"
 #include "shell/media_timeline.h"
 #include "shell/netease_tracks.h"
@@ -342,6 +343,22 @@ TEST(MediaModelTest, DecodeWicSquareImage)
     IconImage badOut;
     EXPECT_TRUE(!DecodeWicSquareImage(wic.get(), empty, 128, badOut) && !DecodeWicSquareImage(wic.get(), junk, 128, badOut))
         << "DecodeWicSquareImage rejects empty and corrupt buffers";
+}
+
+
+TEST(MediaModelTest, KuwoTitle)
+{
+    const KuwoTrack still = ParseKuwoWindowTitle(L"酷我音乐 Starboy -The Weeknd&Daft Punk-");
+    EXPECT_EQ(still.title, L"Starboy") << "still Kuwo title: track";
+    EXPECT_EQ(still.artist, L"The Weeknd&Daft Punk") << "still Kuwo title: artist";
+    const KuwoTrack scrolled = ParseKuwoWindowTitle(L"nd&Daft Punk-酷我音乐 Starboy -The Week");
+    EXPECT_EQ(scrolled.title, L"Starboy") << "scrolled Kuwo title un-rotates";
+    EXPECT_EQ(scrolled.artist, L"The Weeknd&Daft Punk") << "scrolled Kuwo title: artist rejoined";
+    EXPECT_TRUE(ParseKuwoWindowTitle(L"酷我音乐").empty()) << "idle Kuwo window names no track";
+    EXPECT_TRUE(ParseKuwoWindowTitle(L"Some Other Window - Artist").empty()) << "not Kuwo's title shape";
+    EXPECT_EQ(PlayerOf(L"kwmusic.exe"), MediaPlayer::Kuwo) << "Kuwo by its window exe";
+    EXPECT_EQ(PlayerOf(L"KwService.exe"), MediaPlayer::Kuwo) << "Kuwo by its audio exe";
+    EXPECT_EQ(PlayerOf(L"KuGou.exe"), MediaPlayer::Kugou) << "Kugou by its exe";
 }
 
 } // namespace

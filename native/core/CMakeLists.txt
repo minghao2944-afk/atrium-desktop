@@ -104,6 +104,7 @@ add_library(atrium_core_lib STATIC
     shell/lyrics.cpp
     shell/media_app.cpp
     shell/media_players.cpp
+    shell/kuwo_music.cpp
     shell/media_session.cpp
     shell/netease_memory.cpp
     shell/netease_tracks.cpp

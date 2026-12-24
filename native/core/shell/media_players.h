@@ -15,7 +15,7 @@
 
 namespace atrium {
 
-enum class MediaPlayer { Other, Netease, QqMusic, Spotify, AppleMusic };
+enum class MediaPlayer { Other, Netease, QqMusic, Spotify, AppleMusic, Kuwo, Kugou };
 
 inline MediaPlayer PlayerOf(std::wstring appId)
 {
@@ -30,6 +30,12 @@ inline MediaPlayer PlayerOf(std::wstring appId)
         return MediaPlayer::Spotify;
     if (file == L"applemusic.exe" || file.starts_with(L"appleinc.applemusicwin"))
         return MediaPlayer::AppleMusic;
+    // Kuwo registers no media session (shell/kuwo_music.h synthesizes one); KwService is its
+    // audio process, kwmusic its window. Kugou does register one and needs no special handling.
+    if (file == L"kwmusic" || file == L"kwmusic.exe" || file == L"kwservice" || file == L"kwservice.exe")
+        return MediaPlayer::Kuwo;
+    if (file == L"kugou" || file == L"kugou.exe")
+        return MediaPlayer::Kugou;
     return MediaPlayer::Other;
 }
 

@@ -20,6 +20,11 @@ public sealed partial class MainWindow
         ("Spotify", "Progress and seeking.", ["Spotify.exe"], "spotify", ["Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!"]),
         ("Apple Music", "Progress, and the artist and the album apart.", ["AppleMusic.exe"], "applemusic",
             ["AppleMusic.exe", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!"]),
+        // Kuwo registers no media session: Atrium reads its window title instead (kuwo_music.h),
+        // so there is no progress, cover art, like or lyrics for it. Kugou registers one normally.
+        ("Kuwo Music", "Title and artist from its window; play, pause and skip by media keys. No progress or cover art.",
+            ["kwmusic.exe"], "", ["kwmusic.exe", "KwService.exe"]),
+        ("Kugou Music", "Progress and seeking, through Windows' media session.", ["KuGou.exe"], "", ["KuGou.exe"]),
     ];
 
     private readonly List<(SourceVm Vm, ToggleSwitch Switch)> _players = [];

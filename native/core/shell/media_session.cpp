@@ -4,6 +4,7 @@
 #include "log.h"
 #include "posted.h"
 #include "shell/audio_meter.h"
+#include "shell/kuwo_music.h"
 #include "shell/media_app.h"
 #include "shell/media_players.h"
 #include "shell/netease_tracks.h"
@@ -305,6 +306,9 @@ private:
     bool filterDirty_ = true;
     std::deque<QueuedAction> queue_;
     AudioPeakMeter meter_;
+    AudioPeakMeter kuwoMeter_; // Kuwo's audio process peak: playing or paused (kuwo_music.h)
+    bool kuwoActive_ = false;  // the last posted snapshot is the synthesized Kuwo one
+    double kuwoLastAudibleMs_ = 0.0;
     winrt::com_ptr<IWICImagingFactory> wic_;
     winrt::com_ptr<Wmc::IGlobalSystemMediaTransportControlsSessionManager> manager_;
     EventRegistrationToken sessionsToken_{}, currentToken_{};
@@ -619,6 +623,17 @@ private:
             cycleBy(action.delta);
             return;
         }
+        // The synthesized Kuwo session (no GSMTC): media keys and window activation only.
+        if (kuwoActive_) {
+            switch (action.command) {
+            case MediaCommand::PlayPause: KuwoMediaCommand(0); break;
+            case MediaCommand::Next: KuwoMediaCommand(1); break;
+            case MediaCommand::Previous: KuwoMediaCommand(2); break;
+            case MediaCommand::ActivateApp: ActivateKuwoMusic(); break;
+            default: break;
+            }
+            return;
+        }
         if (activeIdx < 0 || activeIdx >= static_cast<int>(sessions_.size()))
             return;
         TrackedSession& active = *sessions_[activeIdx];
@@ -703,7 +718,40 @@ private:
         }
         MediaSnapshot result;
         bool activeTimelineUpdated = false;
-        if (picked >= 0 && picked < static_cast<int>(snaps.size())) {
+        // Kuwo Music has no GSMTC session: when nothing picked is playing, its window title and
+        // audio peak stand in for one. A playing GSMTC session always wins; a paused one wins
+        // over a paused Kuwo.
+        kuwoActive_ = false;
+        const bool pickedPlaying = picked >= 0 && picked < static_cast<int>(snaps.size()) && snaps[picked].state == MediaPlaybackState::Playing;
+        if (!pickedPlaying && MediaAppAllowed(L"kwmusic.exe", filter.appMode, filter.apps)) {
+            if (const KuwoProbe kuwo = ProbeKuwoMusic(); kuwo.running) {
+                const double nowMs = ClockMs();
+                if (kuwoMeter_.Sample(L"KwService.exe", false) > 0.0001f)
+                    kuwoLastAudibleMs_ = nowMs;
+                const bool playing = nowMs - kuwoLastAudibleMs_ < 2000.0;
+                if (playing || (picked < 0 && filter.showPaused)) {
+                    result.active = true;
+                    result.sessionId = L"kuwo#fallback";
+                    result.appId = L"kwmusic.exe";
+                    result.appName = L"酷我音乐";
+                    result.title = kuwo.track.title;
+                    result.artist = kuwo.track.artist;
+                    result.state = playing ? MediaPlaybackState::Playing : MediaPlaybackState::Paused;
+                    result.timeline.playing = playing;
+                    result.canPlayPause = result.canNext = result.canPrevious = true;
+                    result.sessionCount = 1;
+                    kuwoActive_ = true;
+                    if (lastPostedArt_) {
+                        ++artworkVersion_;
+                        lastPostedArt_.reset();
+                    }
+                    result.artworkVersion = artworkVersion_;
+                }
+            }
+        }
+        if (kuwoActive_) {
+            // result already holds the Kuwo snapshot
+        } else if (picked >= 0 && picked < static_cast<int>(snaps.size())) {
             result = snaps[picked];
             result.active = true;
             result.sessionCount = static_cast<int>(eligible.size());
@@ -771,10 +819,10 @@ private:
                 if (onPeak_)
                     onPeak_(peak, wantSample);
             }
-            // A player whose heart is read from its files (NetEase) tells no event when it changes: poll
-            // every second while active/playing or while the card is open.
-            const bool heartRead = lastPosted_.active && PlayerOf(lastPosted_.appId) == MediaPlayer::Netease && cardVisible_.load(std::memory_order_acquire);
-            const DWORD waitMs = wantSample ? kSampleIntervalMs : hasActivePlayingSession ? static_cast<DWORD>(kRefreshMs) : heartRead ? 1000 : INFINITE;
+            // Wake every second at the slowest: a player whose heart is read from its files
+            // (NetEase) tells no event when it changes, and a player without a GSMTC session
+            // (Kuwo) starting to play has no event to wake on either.
+            const DWORD waitMs = wantSample ? kSampleIntervalMs : hasActivePlayingSession ? static_cast<DWORD>(kRefreshMs) : 1000;
             woke = WaitForSingleObject(wake_.handle, waitMs) == WAIT_OBJECT_0;
         }
         ResetManager();
