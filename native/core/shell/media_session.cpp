@@ -671,6 +671,40 @@ private:
         }
     }
 
+    // Kuwo Music has no GSMTC session: when nothing picked is playing, its window title and
+    // audio peak stand in for one. A playing GSMTC session always wins (the caller checks);
+    // a paused one wins over a paused Kuwo. True when result holds the Kuwo snapshot.
+    bool KuwoSnapshot(const FilterConfig& filter, int picked, MediaSnapshot& result)
+    {
+        if (!MediaAppAllowed(L"kwmusic.exe", filter.appMode, filter.apps))
+            return false;
+        const KuwoProbe kuwo = ProbeKuwoMusic();
+        if (!kuwo.running)
+            return false;
+        const double nowMs = ClockMs();
+        if (kuwoMeter_.Sample(L"KwService.exe", false) > 0.0001f)
+            kuwoLastAudibleMs_ = nowMs;
+        const bool playing = nowMs - kuwoLastAudibleMs_ < 2000.0;
+        if (!playing && !(picked < 0 && filter.showPaused))
+            return false;
+        result.active = true;
+        result.sessionId = L"kuwo#fallback";
+        result.appId = L"kwmusic.exe";
+        result.appName = L"酷我音乐";
+        result.title = kuwo.track.title;
+        result.artist = kuwo.track.artist;
+        result.state = playing ? MediaPlaybackState::Playing : MediaPlaybackState::Paused;
+        result.timeline.playing = playing;
+        result.canPlayPause = result.canNext = result.canPrevious = true;
+        result.sessionCount = 1;
+        if (lastPostedArt_) {
+            ++artworkVersion_;
+            lastPostedArt_.reset();
+        }
+        result.artworkVersion = artworkVersion_;
+        return true;
+    }
+
     void RefreshAndPost()
     {
         FilterConfig filter;
@@ -718,37 +752,8 @@ private:
         }
         MediaSnapshot result;
         bool activeTimelineUpdated = false;
-        // Kuwo Music has no GSMTC session: when nothing picked is playing, its window title and
-        // audio peak stand in for one. A playing GSMTC session always wins; a paused one wins
-        // over a paused Kuwo.
-        kuwoActive_ = false;
         const bool pickedPlaying = picked >= 0 && picked < static_cast<int>(snaps.size()) && snaps[picked].state == MediaPlaybackState::Playing;
-        if (!pickedPlaying && MediaAppAllowed(L"kwmusic.exe", filter.appMode, filter.apps)) {
-            if (const KuwoProbe kuwo = ProbeKuwoMusic(); kuwo.running) {
-                const double nowMs = ClockMs();
-                if (kuwoMeter_.Sample(L"KwService.exe", false) > 0.0001f)
-                    kuwoLastAudibleMs_ = nowMs;
-                const bool playing = nowMs - kuwoLastAudibleMs_ < 2000.0;
-                if (playing || (picked < 0 && filter.showPaused)) {
-                    result.active = true;
-                    result.sessionId = L"kuwo#fallback";
-                    result.appId = L"kwmusic.exe";
-                    result.appName = L"酷我音乐";
-                    result.title = kuwo.track.title;
-                    result.artist = kuwo.track.artist;
-                    result.state = playing ? MediaPlaybackState::Playing : MediaPlaybackState::Paused;
-                    result.timeline.playing = playing;
-                    result.canPlayPause = result.canNext = result.canPrevious = true;
-                    result.sessionCount = 1;
-                    kuwoActive_ = true;
-                    if (lastPostedArt_) {
-                        ++artworkVersion_;
-                        lastPostedArt_.reset();
-                    }
-                    result.artworkVersion = artworkVersion_;
-                }
-            }
-        }
+        kuwoActive_ = !pickedPlaying && KuwoSnapshot(filter, picked, result);
         if (kuwoActive_) {
             // result already holds the Kuwo snapshot
         } else if (picked >= 0 && picked < static_cast<int>(snaps.size())) {

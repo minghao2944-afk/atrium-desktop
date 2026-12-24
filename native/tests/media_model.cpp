@@ -345,7 +345,6 @@ TEST(MediaModelTest, DecodeWicSquareImage)
         << "DecodeWicSquareImage rejects empty and corrupt buffers";
 }
 
-
 TEST(MediaModelTest, KuwoTitle)
 {
     const KuwoTrack still = ParseKuwoWindowTitle(L"酷我音乐 Starboy -The Weeknd&Daft Punk-");
